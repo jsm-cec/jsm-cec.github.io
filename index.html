@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSM CEC News</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#f4f6f8;color:#17202a}
+header{background:#0b5cad;color:white;padding:22px;text-align:center}
+main{max-width:900px;margin:auto;padding:18px}
+.card{background:white;border-radius:12px;padding:18px;margin:16px 0;box-shadow:0 2px 8px #0002}
+.card img{width:100%;max-height:460px;object-fit:cover;border-radius:10px}
+input,textarea,button{width:100%;box-sizing:border-box;padding:12px;margin:7px 0;border:1px solid #bbb;border-radius:8px;font-size:16px}
+textarea{min-height:130px}
+button{background:#0b5cad;color:white;border:0;font-weight:bold;cursor:pointer}
+.hidden{display:none}
+small{color:#666}
+#msg{font-weight:bold}
+</style>
+</head>
+<body>
+<header><h1>JSM CEC News</h1><p>Latest news and updates</p></header>
+<main>
+<section class="card">
+<h2>Operator Login</h2>
+<div id="loginBox">
+<input id="email" type="email" placeholder="Operator email">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+</div>
+<div id="postBox" class="hidden">
+<input id="title" placeholder="News title">
+<textarea id="content" placeholder="Write the news here"></textarea>
+<input id="photo" type="file" accept="image/*">
+<button onclick="postNews()">Publish News</button>
+<button onclick="logout()">Logout</button>
+</div>
+<p id="msg"></p>
+</section>
+<section id="newsList"><p>Loading news...</p></section>
+</main>
+<script>
+const SUPABASE_URL = "=https://gwnppktirucyczbkttwh.supabase.co";
+const SUPABASE_KEY = "sb_publishable_yfaVEz6DEC4AHxUTrqvyxg_hEUCnZKR";
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const msg = document.getElementById("msg");
+function esc(s){const d=document.createElement("div");d.textContent=s||"";return d.innerHTML}
+async function loadNews(){
+ const {data,error}=await db.from("news").select("*").order("created_at",{ascending:false});
+ const box=document.getElementById("newsList");
+ if(error){box.innerHTML="<div class='card'>Could not load news: "+esc(error.message)+"</div>";return}
+ if(!data.length){box.innerHTML="<div class='card'>No news published yet.</div>";return}
+ box.innerHTML=data.map(n=>`<article class="card">${n.image_url?`<img src="${esc(n.image_url)}" alt="">`:""}<h2>${esc(n.title)}</h2><small>${new Date(n.created_at).toLocaleString()}</small><p>${esc(n.content).replaceAll("\n","<br>")}</p></article>`).join("");
+}
+async function checkUser(){
+ const {data}=await db.auth.getSession();
+ const logged=!!data.session;
+ document.getElementById("loginBox").classList.toggle("hidden",logged);
+ document.getElementById("postBox").classList.toggle("hidden",!logged);
+}
+async function login(){
+ msg.textContent="Logging in...";
+ const {error}=await db.auth.signInWithPassword({email:document.getElementById("email").value.trim(),password:document.getElementById("password").value});
+ msg.textContent=error?error.message:"Login successful.";
+ checkUser();
+}
+async function logout(){await db.auth.signOut();msg.textContent="Logged out.";checkUser()}
+async function postNews(){
+ const title=document.getElementById("title").value.trim();
+ const content=document.getElementById("content").value.trim();
+ const file=document.getElementById("photo").files[0];
+ if(!title||!content){msg.textContent="Please write the title and news.";return}
+ msg.textContent="Publishing...";
+ let image_url=null;
+ if(file){
+  const path=Date.now()+"-"+file.name.replaceAll(" ","-");
+  const up=await db.storage.from("news-images").upload(path,file);
+  if(up.error){msg.textContent=up.error.message;return}
+  image_url=db.storage.from("news-images").getPublicUrl(path).data.publicUrl;
+ }
+ const {error}=await db.from("news").insert({title,content,image_url});
+ if(error){msg.textContent=error.message;return}
+ msg.textContent="News published successfully.";
+ document.getElementById("title").value="";
+ document.getElementById("content").value="";
+ document.getElementById("photo").value="";
+ loadNews();
+}
+checkUser();
+loadNews();
+</script>
+</body>
+</html>
